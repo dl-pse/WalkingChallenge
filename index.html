@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Walking Challenge — Team Progress</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #ffffff;
+      color: #1a1a1a;
+      padding: 24px 20px;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .title {
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    .goal-label {
+      font-size: 13px;
+      color: #666;
+    }
+
+    .summary-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 24px;
+    }
+
+    .scard {
+      background: #f5f3ee;
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+
+    .scard-label {
+      font-size: 11px;
+      color: #888;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+
+    .scard-value {
+      font-size: 22px;
+      font-weight: 600;
+      color: #1a1a1a;
+    }
+
+    .team-row {
+      margin-bottom: 20px;
+    }
+
+    .team-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+    }
+
+    .team-name {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .team-stat {
+      font-size: 13px;
+      color: #555;
+    }
+
+    .bar-track {
+      background: #ece9e2;
+      border-radius: 6px;
+      height: 24px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      padding-left: 10px;
+      min-width: 3px;
+    }
+
+    .bar-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .goal-marker {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: #999;
+      opacity: 0.5;
+    }
+
+    .legend {
+      font-size: 12px;
+      color: #999;
+      margin-top: 16px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-line {
+      display: inline-block;
+      width: 20px;
+      height: 3px;
+      background: #999;
+      border-radius: 2px;
+      opacity: 0.5;
+    }
+
+    .loading {
+      text-align: center;
+      color: #888;
+      font-size: 14px;
+      padding: 40px 0;
+    }
+
+    .error {
+      color: #a32d2d;
+      font-size: 14px;
+      padding: 16px 0;
+    }
+
+    .updated {
+      font-size: 11px;
+      color: #aaa;
+      margin-top: 16px;
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <span class="title">Walking Challenge — Team Progress</span>
+    <span class="goal-label">Goal: 2,650 mi per team</span>
+  </div>
+
+  <div class="summary-cards" id="summary-cards"></div>
+  <div id="team-bars"><p class="loading">Loading team data...</p></div>
+
+  <div class="legend">
+    <span class="legend-line"></span>
+    End of bar = 2,650 mi goal
+  </div>
+
+  <p class="updated" id="updated-time"></p>
+
+  <script>
+    const GOAL = 2650;
+    const COLORS = [
+      "#AA823A", "#3266ad", "#2a8c5e", "#8c2a6e",
+      "#5a3aaa", "#c05c1a", "#3a7eaa", "#aa3a3a"
+    ];
+
+    const SERVICE_URL = "https://services1.arcgis.com/wvGROxl5t094fdAd/arcgis/rest/services/WalkingChallenge2025/FeatureServer/14/query";
+
+    async function loadData() {
+      const params = new URLSearchParams({
+        where: "1=1",
+        outStatistics: JSON.stringify([{
+          statisticType: "sum",
+          onStatisticField: "TotalDistance",
+          outStatisticFieldName: "TotalDistance_sum"
+        }]),
+        groupByFieldsForStatistics: "Team",
+        orderByFields: "TotalDistance_sum DESC",
+        f: "json"
+      });
+
+      const res = await fetch(`${SERVICE_URL}?${params}`);
+      const json = await res.json();
+
+      if (!json.features || json.features.length === 0) {
+        document.getElementById("team-bars").innerHTML =
+          '<p class="error">No data returned. Check that the feature layer is shared publicly.</p>';
+        return;
+      }
+
+      const teams = json.features.map(f => ({
+        team: f.attributes.Team,
+        miles: Math.round(f.attributes.TotalDistance_sum * 10) / 10
+      }));
+
+      render(teams);
+    }
+
+    function render(teams) {
+      const totalMiles = teams.reduce((s, t) => s + t.miles, 0);
+      const topTeam = teams[0];
+
+      document.getElementById("summary-cards").innerHTML = `
+        <div class="scard">
+          <div class="scard-label">Total miles logged</div>
+          <div class="scard-value">${Math.round(totalMiles).toLocaleString()}</div>
+        </div>
+        <div class="scard">
+          <div class="scard-label">Overall progress</div>
+          <div class="scard-value">${Math.round(totalMiles / (GOAL * teams.length) * 100)}%</div>
+        </div>
+        <div class="scard">
+          <div class="scard-label">Leading team</div>
+          <div class="scard-value" style="font-size:16px; padding-top:4px;">${topTeam.team}</div>
+        </div>
+      `;
+
+      const barsEl = document.getElementById("team-bars");
+      barsEl.innerHTML = "";
+
+      teams.forEach((t, i) => {
+        const pct = Math.min(100, (t.miles / GOAL) * 100);
+        const color = COLORS[i % COLORS.length];
+        const row = document.createElement("div");
+        row.className = "team-row";
+        row.innerHTML = `
+          <div class="team-label-row">
+            <span class="team-name">${t.team}</span>
+            <span class="team-stat">${t.miles.toLocaleString()} mi &nbsp;·&nbsp; ${Math.round(pct)}% of goal</span>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:${pct}%; background:${color};">
+              ${pct > 14 ? `<span class="bar-label">${t.miles.toLocaleString()} mi</span>` : ""}
+            </div>
+            <div class="goal-marker"></div>
+          </div>
+        `;
+        barsEl.appendChild(row);
+      });
+
+      const now = new Date();
+      document.getElementById("updated-time").textContent =
+        "Last updated: " + now.toLocaleString();
+    }
+
+    loadData().catch(err => {
+      document.getElementById("team-bars").innerHTML =
+        `<p class="error">Error loading data: ${err.message}</p>`;
+    });
+  </script>
+
+</body>
+</html>
